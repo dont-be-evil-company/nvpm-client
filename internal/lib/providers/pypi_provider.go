@@ -585,8 +585,15 @@ func (p *PyPiProvider) getInstalledPackagesFor(packageName string) map[string]st
 }
 
 // getInstalledPackagesIn gets the list of installed packages using pip freeze scoped to a prefix's site-packages.
+// A missing prefix means nothing is installed there. That is the normal state before the first install
+// and after removal, so it is not reported as a pip failure.
 func (p *PyPiProvider) getInstalledPackagesIn(prefixDir string) map[string]string {
 	installed := map[string]string{}
+	if prefixDir != "" {
+		if _, err := pipStat(prefixDir); os.IsNotExist(err) {
+			return installed
+		}
+	}
 	siteDir := p.findSitePackagesDirIn(prefixDir)
 	args := []string{"freeze"}
 	if siteDir != "" {
@@ -609,6 +616,10 @@ func (p *PyPiProvider) getInstalledPackagesIn(prefixDir string) map[string]strin
 				installed[parts[0]] = parts[1]
 			}
 		}
+		return installed
+	}
+	// The prefix can disappear between the stat above and exec (uninstall racing a status check).
+	if os.IsNotExist(freezeErr) {
 		return installed
 	}
 	errMsg := ""

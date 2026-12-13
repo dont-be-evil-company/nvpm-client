@@ -3,6 +3,7 @@ package providers
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1050,4 +1051,34 @@ func TestPyPiRemoveDeletesContainerAndWrapper(t *testing.T) {
 	assert.Error(t, err)
 	_, err = os.Lstat(filepath.Join(files.GetAppBinPath(), "black"))
 	assert.Error(t, err)
+}
+
+func TestPyPiGetInstalledPackagesInMissingPrefix(t *testing.T) {
+	_ = withTempNvpmHome(t)
+	p := NewProviderPyPi()
+	oldCap := pipShellOutCapture
+	t.Cleanup(func() { pipShellOutCapture = oldCap })
+	pipShellOutCapture = func(cmd string, args []string, dir string, env []string) (int, string, error) {
+		t.Errorf("pip should not run for a missing prefix: %s %v in %s", cmd, args, dir)
+		return 0, "yamllint==1.0.0\n", nil
+	}
+	got := p.getInstalledPackagesIn(p.packageDir("yamllint"))
+	assert.Empty(t, got)
+}
+
+func TestPyPiGetInstalledPackagesInChdirGone(t *testing.T) {
+	_ = withTempNvpmHome(t)
+	p := NewProviderPyPi()
+	dir := p.packageDir("yamllint")
+	assert.NoError(t, os.MkdirAll(dir, 0755))
+	oldCap := pipShellOutCapture
+	t.Cleanup(func() { pipShellOutCapture = oldCap })
+	pipShellOutCapture = func(cmd string, args []string, dir string, env []string) (int, string, error) {
+		if len(args) > 0 && args[0] == "freeze" {
+			return -1, "", &fs.PathError{Op: "chdir", Path: dir, Err: fs.ErrNotExist}
+		}
+		return 0, "3.14\n", nil
+	}
+	got := p.getInstalledPackagesIn(dir)
+	assert.Empty(t, got)
 }

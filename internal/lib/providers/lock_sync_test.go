@@ -54,6 +54,21 @@ func TestInstalledMatchesLockGitMissingWorktree(t *testing.T) {
 	assert.False(t, InstalledMatchesLock(pkg))
 }
 
+func TestInstalledMatchesLockPyPIMissingPrefix(t *testing.T) {
+	_ = withTempNvpmHome(t)
+	oldCap := pipShellOutCapture
+	t.Cleanup(func() { pipShellOutCapture = oldCap })
+	pipShellOutCapture = func(cmd string, args []string, dir string, env []string) (int, string, error) {
+		t.Errorf("pip should not run for a missing prefix: %s %v in %s", cmd, args, dir)
+		return 0, "yamllint==1.35.1\n", nil
+	}
+	pkg := local_packages_parser.LocalPackageItem{
+		SourceID: "pypi:yamllint",
+		Version:  "1.35.1",
+	}
+	assert.False(t, InstalledMatchesLock(pkg))
+}
+
 func TestResolveNestedDependencyInstallSpecPrefersLock(t *testing.T) {
 	_ = withTempNvpmHome(t)
 	dep := "github:tree-sitter/tree-sitter-python"
